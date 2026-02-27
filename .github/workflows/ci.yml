@@ -3,48 +3,50 @@ name: API Automation CI
 on:
   push:
     branches: [ main ]
+  pull_request:
 
 jobs:
-  test:
+  api-tests:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repo
-      - uses: actions/checkout@v3
+      - name: Checkout
+        uses: actions/checkout@v4
 
-      # 2. Setup Node.js
-      - uses: actions/setup-node@v3
+      - name: Setup Node
+        uses: actions/setup-node@v4
         with:
           node-version: 18
 
-      # 3. Install backend dependencies
-      - name: Install Backend Dependencies
+      - name: Install Backend deps
         run: |
           cd backend
-          npm install
+          npm ci || npm install
 
-      # 4. Install automation dependencies
-      - name: Install Automation Dependencies
+      - name: Install Automation deps
         run: |
           cd automation
-          npm install
+          npm ci || npm install
 
-      # 5. Start backend server in background
       - name: Start Backend
         run: |
           cd backend
-          npx ts-node src/server.ts &
-          echo "Waiting for backend to start..."
-          sleep 10
+          npm run dev &
+          echo "Waiting for backend to be ready..."
+          for i in {1..30}; do
+            if curl -sSf http://localhost:5000/ >/dev/null; then
+              echo "Backend is up"
+              break
+            fi
+            sleep 2
+          done
 
-      # 6. Run Axios (remote) tests
-      - name: Run Axios Tests
+      - name: Run Axios Tests (REMOTE mode)
         run: |
           cd automation
-          MODE=remote BASE_URL=http://localhost:5000/api npx jest --runInBand --verbose --testPathPattern=".*\.test\.ts$"
+          MODE=remote BASE_URL=http://localhost:5000/api npx jest --runInBand --verbose
 
-      # 7. Run Supertest (local) tests
-      - name: Run Supertest Tests
+      - name: Run Supertest Tests (LOCAL mode)
         run: |
           cd automation
-          MODE=local npx jest --runInBand --verbose --testPathPattern=".*\.test\.ts$"
+          MODE=local npx jest --runInBand --verbose
